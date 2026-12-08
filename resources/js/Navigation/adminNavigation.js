@@ -61,6 +61,60 @@ export const resolveAdminNavigation = (auth, notifications = {}) => (
         .filter((group) => group.items.length > 0)
 );
 
+const moduleDefinitions = [
+    {
+        id: 'sales',
+        label: 'Ventas',
+        description: 'Vende y acompaña tus pedidos.',
+        icon: 'sales',
+        tone: 'cyan',
+        groups: ['Ventas'],
+    },
+    {
+        id: 'catalog',
+        label: 'Catálogo',
+        description: 'Organiza lo que ofreces.',
+        icon: 'catalog',
+        tone: 'violet',
+        groups: ['Catalogo'],
+    },
+    {
+        id: 'business',
+        label: 'Negocio',
+        description: 'Analiza y administra tu equipo.',
+        icon: 'business',
+        tone: 'amber',
+        groups: ['Analisis', 'Equipo'],
+    },
+    {
+        id: 'system',
+        label: 'Sistema',
+        description: 'Herramientas de administración.',
+        icon: 'system',
+        tone: 'emerald',
+        groups: ['Sistema'],
+    },
+];
+
+export const resolveAdminModules = (auth, notifications = {}) => {
+    const groups = resolveAdminNavigation(auth, notifications);
+
+    return moduleDefinitions
+        .map(module => ({
+            ...module,
+            items: groups
+                .filter(group => module.groups.includes(group.label))
+                .flatMap(group => group.items),
+        }))
+        .filter(module => module.items.length > 0);
+};
+
+export const resolveHomeNavigation = (auth, notifications = {}) => (
+    resolveAdminNavigation(auth, notifications)
+        .flatMap(group => group.items)
+        .find(item => item.id === 'dashboard') || null
+);
+
 export const isNavigationItemActive = (item) => (
     item.active.some((pattern) => route().current(pattern))
 );

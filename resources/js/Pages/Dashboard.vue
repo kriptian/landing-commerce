@@ -1,10 +1,10 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, usePage } from '@inertiajs/vue3';
 import AdminPage from '@/Components/Admin/AdminPage.vue';
-import MetricCard from '@/Components/Admin/MetricCard.vue';
 import SurfaceCard from '@/Components/Admin/SurfaceCard.vue';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import { resolveAdminModules } from '@/Navigation/adminNavigation';
 
 const props = defineProps({
     store: Object,
@@ -14,7 +14,6 @@ const props = defineProps({
 const page = usePage();
 const copied = ref(false);
 const copyError = ref(false);
-const capabilities = computed(() => page.props.auth?.capabilities || {});
 const plan = computed(() => props.store?.plan || 'emprendedor');
 const planLabel = computed(() => ({
     emprendedor: 'Emprendedor',
@@ -29,13 +28,6 @@ const storeUrl = computed(() => {
     }
     return route('catalogo.index', { store: props.store.slug });
 });
-const formatCurrency = (value) => new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-}).format(value || 0);
-const openUpgrade = () => window.dispatchEvent(new CustomEvent('open-upgrade-plan'));
 const copyUrl = async () => {
     copied.value = false;
     copyError.value = false;
@@ -48,29 +40,20 @@ const copyUrl = async () => {
     }
 };
 
-const quickActions = computed(() => [
-    {
-        id: 'products',
-        title: 'Productos',
-        description: 'Publica, organiza y actualiza tu oferta.',
-        routeName: 'admin.products.index',
-        color: 'bg-cyan-50 text-cyan-700',
-    },
-    {
-        id: 'categories',
-        title: 'Categorias',
-        description: 'Ordena el catalogo para que sea facil comprar.',
-        routeName: 'admin.categories.index',
-        color: 'bg-emerald-50 text-emerald-700',
-    },
-    {
-        id: 'users',
-        title: 'Equipo',
-        description: 'Administra usuarios, roles y permisos.',
-        routeName: 'admin.users.index',
-        color: 'bg-violet-50 text-violet-700',
-    },
-].filter((action) => capabilities.value[action.id] !== 'hidden'));
+const modules = computed(() => resolveAdminModules(page.props.auth || {}, page.props.adminNotifications));
+const moduleStyles = {
+    cyan: 'from-cyan-500 to-sky-600 shadow-cyan-900/15',
+    violet: 'from-violet-500 to-indigo-600 shadow-violet-900/15',
+    amber: 'from-amber-400 to-orange-500 shadow-amber-900/15',
+    emerald: 'from-emerald-500 to-teal-600 shadow-emerald-900/15',
+};
+const iconPaths = {
+    sales: 'M3 5h2l2 10h10l2-7H6M9 20h.01M17 20h.01',
+    catalog: 'm4 7 8-4 8 4-8 4-8-4Zm0 0v10l8 4 8-4V7M12 11v10',
+    business: 'M5 19V9M12 19V5M19 19v-7M3 19h18',
+    system: 'M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+};
+const openModule = module => window.dispatchEvent(new CustomEvent('open-admin-modules', { detail: { module: module.id } }));
 </script>
 
 <template>
@@ -94,26 +77,16 @@ const quickActions = computed(() => [
         </template>
 
         <AdminPage dusk="admin-dashboard">
-            <section class="relative overflow-hidden rounded-3xl bg-slate-950 px-5 py-7 text-white shadow-xl shadow-slate-200 sm:px-8 sm:py-9">
-                <div class="relative z-10 max-w-2xl">
-                    <span class="inline-flex rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs font-semibold text-cyan-200">Tu negocio, en movimiento</span>
-                    <h2 class="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">Todo lo que necesitas para vender, en un solo lugar.</h2>
-                    <p class="mt-3 max-w-xl text-sm leading-6 text-slate-300 sm:text-base">Revisa el pulso de la tienda y continua con las tareas que hacen crecer tu catalogo.</p>
+            <section v-if="modules.length">
+                <p class="text-xs font-black uppercase tracking-[0.18em] text-slate-400">Menú principal</p>
+                <h2 class="mt-1 text-xl font-black text-slate-950">¿Qué quieres gestionar?</h2>
+                <div class="mt-4 grid grid-cols-2 gap-3 sm:gap-4">
+                    <button v-for="module in modules" :key="module.id" type="button" class="group relative flex min-h-36 flex-col rounded-2xl bg-gradient-to-br p-4 text-left shadow-lg transition hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 sm:min-h-44 sm:p-5" :class="moduleStyles[module.tone]" @click="openModule(module)">
+                        <span v-if="module.items.reduce((total, item) => total + (item.badge || 0), 0)" class="absolute right-3 top-3 flex min-w-7 items-center justify-center rounded-full bg-rose-500 px-2 py-1 text-xs font-black text-white">{{ module.items.reduce((total, item) => total + (item.badge || 0), 0) }}</span>
+                        <svg class="h-8 w-8" :class="module.tone === 'amber' ? 'text-slate-950' : 'text-white'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path :d="iconPaths[module.icon]" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                        <span class="mt-auto pt-6"><strong class="block text-base" :class="module.tone === 'amber' ? 'text-slate-950' : 'text-white'">{{ module.label }}</strong><span class="mt-1 block text-xs" :class="module.tone === 'amber' ? 'text-slate-800' : 'text-white/85'">{{ module.items.length }} {{ module.items.length === 1 ? 'opción' : 'opciones' }}</span></span>
+                    </button>
                 </div>
-                <div class="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-cyan-400/20 blur-3xl"></div>
-                <div class="pointer-events-none absolute bottom-0 right-24 h-40 w-40 rounded-full bg-emerald-400/10 blur-3xl"></div>
-            </section>
-
-            <section class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-                <MetricCard label="Ventas online entregadas" :value="formatCurrency(metrics?.salesToday)" hint="Pedidos creados y entregados hoy" tone="cyan">
-                    <template #icon><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 19V9M12 19V5M19 19v-7" stroke-linecap="round" /></svg></template>
-                </MetricCard>
-                <MetricCard label="Entregas online" :value="metrics?.ordersToday || 0" hint="Pedidos con estado entregado hoy" tone="violet">
-                    <template #icon><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 7h14v12H5zM8 4h8v3M8 12l2.5 2.5L16 9" stroke-linecap="round" stroke-linejoin="round" /></svg></template>
-                </MetricCard>
-                <MetricCard label="Ticket promedio online" :value="formatCurrency(metrics?.avgTicketToday)" hint="Promedio de las entregas de hoy" tone="emerald">
-                    <template #icon><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M16 7.5c0-1.4-1.8-2.5-4-2.5S8 6.1 8 7.5 9.8 10 12 10s4 1.1 4 2.5S14.2 15 12 15s-4-1.1-4-2.5" stroke-linecap="round" /></svg></template>
-                </MetricCard>
             </section>
 
             <SurfaceCard v-if="store" class="mt-6">
@@ -132,21 +105,6 @@ const quickActions = computed(() => [
                 <p v-if="copyError" class="mt-3 text-sm font-medium text-rose-700" role="alert">No pudimos copiar el enlace. Puedes seleccionarlo manualmente.</p>
             </SurfaceCard>
 
-            <section v-if="quickActions.length" class="mt-8">
-                <div class="mb-4">
-                    <h2 class="text-lg font-bold text-slate-950">Accesos rapidos</h2>
-                    <p class="mt-1 text-sm text-slate-500">Continua donde tu operacion lo necesita.</p>
-                </div>
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                    <SurfaceCard v-for="action in quickActions" :key="action.id" class="group transition hover:-translate-y-0.5 hover:shadow-lg">
-                        <span class="inline-flex h-10 w-10 items-center justify-center rounded-xl text-sm font-black" :class="action.color">{{ action.title.slice(0, 2).toUpperCase() }}</span>
-                        <h3 class="mt-5 font-bold text-slate-950">{{ action.title }}</h3>
-                        <p class="mt-2 min-h-10 text-sm leading-5 text-slate-500">{{ action.description }}</p>
-                        <button v-if="capabilities[action.id] === 'locked'" type="button" class="mt-5 text-sm font-bold text-amber-600 hover:text-amber-700" @click="openUpgrade">Disponible en Negociante →</button>
-                        <Link v-else :href="route(action.routeName)" class="mt-5 inline-flex text-sm font-bold text-cyan-700 hover:text-cyan-800">Abrir modulo →</Link>
-                    </SurfaceCard>
-                </div>
-            </section>
         </AdminPage>
     </AuthenticatedLayout>
 </template>

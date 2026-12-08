@@ -14,12 +14,19 @@ const props = defineProps({
     physicalSales: Object,
     physicalSalesFilters: Object,
     expensesList: Object,
+    aiEnabled: Boolean,
+    aiUsage: Object,
 });
 
 const page = usePage();
 const reportType = ref(page.url.includes('type=physical') ? 'physical' : 'digital');
 const activeTab = ref('activity');
 const activePhysicalTab = ref('sales');
+const insight = ref(null);
+const insightError = ref('');
+const insightLoading = ref(false);
+const aiUsage = ref({ ...props.aiUsage });
+const insightRequestKey = ref(null);
 
 const filterForm = useForm({
     start_date: props.filters?.start_date || formatYMD(getRangeDates('last30')[0]),
@@ -135,6 +142,33 @@ const calculateTotalDiscount = (sale) => {
     });
     return formatCurrency(total);
 };
+
+const generateInsight = async () => {
+    if (insightLoading.value) return;
+    const form = reportType.value === 'physical' ? physicalSalesFilterForm : filterForm;
+    if (!form.start_date || !form.end_date) {
+        insightError.value = 'Selecciona una fecha inicial y final para analizar.';
+        return;
+    }
+    insightLoading.value = true;
+    insightError.value = '';
+    try {
+        insightRequestKey.value ||= window.crypto.randomUUID();
+        const response = await window.axios.post(route('admin.reports.ai-insight'), {
+            start_date: form.start_date,
+            end_date: form.end_date,
+            idempotency_key: insightRequestKey.value,
+        });
+        insight.value = response.data.insight;
+        aiUsage.value = response.data.usage;
+        insightRequestKey.value = null;
+    } catch (requestError) {
+        insightError.value = requestError.response?.data?.message || 'No pudimos generar el análisis.';
+        if (requestError.response) insightRequestKey.value = null;
+    } finally {
+        insightLoading.value = false;
+    }
+};
 </script>
 
 <template>
@@ -142,6 +176,18 @@ const calculateTotalDiscount = (sale) => {
     <AuthenticatedLayout>
         <AdminPage>
             <PageHeader eyebrow="Analitica" title="Reportes de ventas" description="Consulta el movimiento de tu negocio por canal y periodo." />
+
+            <section v-if="aiEnabled" class="mb-6 overflow-hidden rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 via-white to-sky-50">
+                <div class="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+                    <div><p class="text-xs font-extrabold uppercase tracking-widest text-violet-600">Análisis con Ondi</p><h2 class="mt-1 text-lg font-black text-slate-900">Convierte las métricas del periodo en decisiones</h2><p class="mt-1 text-sm text-slate-600">Solo se envían cifras agregadas, nunca datos de clientes. Consume 5 créditos.</p></div>
+                    <div class="flex shrink-0 items-center gap-3"><span class="text-xs font-bold text-violet-700">{{ aiUsage?.remaining || 0 }} créditos</span><button type="button" class="ui-primary-button" :disabled="insightLoading || (aiUsage?.remaining || 0) < 5" @click="generateInsight">{{ insightLoading ? 'Analizando...' : 'Analizar periodo' }}</button></div>
+                </div>
+                <p v-if="insightError" class="mx-5 mb-5 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{{ insightError }}</p>
+                <div v-if="insight" class="grid gap-5 border-t border-violet-100 bg-white/70 p-5 lg:grid-cols-3">
+                    <div class="lg:col-span-3"><h3 class="text-xs font-extrabold uppercase tracking-wide text-slate-400">Resumen</h3><p class="mt-2 leading-7 text-slate-700">{{ insight.summary }}</p></div>
+                    <div v-for="section in [{ key: 'alerts', title: 'Alertas' }, { key: 'opportunities', title: 'Oportunidades' }, { key: 'recommendations', title: 'Próximas acciones' }]" :key="section.key" class="rounded-xl border border-slate-200 bg-white p-4"><h3 class="font-bold text-slate-900">{{ section.title }}</h3><ul class="mt-3 space-y-2 text-sm leading-6 text-slate-600"><li v-for="item in insight[section.key]" :key="item">{{ item }}</li></ul></div>
+                </div>
+            </section>
 
             <div class="mb-6 flex flex-col gap-3 border-b border-slate-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
                 <div>

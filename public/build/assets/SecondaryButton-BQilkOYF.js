@@ -1,0 +1,1 @@
+import{o,c as n,M as s}from"./app-kubd6nvo.js";const r=["type"],p={__name:"SecondaryButton",props:{type:{type:String,default:"button"}},setup(t){return(e,a)=>(o(),n("button",{type:t.type,class:"ui-secondary-button"},[s(e.$slots,"default")],8,r))}};export{p as _};

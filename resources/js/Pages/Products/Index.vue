@@ -94,7 +94,7 @@ const formatPrice = (price) => Number(price || 0).toLocaleString('es-CO');
     <AuthenticatedLayout>
         <AdminPage>
             <PageHeader eyebrow="Catalogo" title="Productos" description="Controla disponibilidad, inventario y promociones desde un solo lugar.">
-                <template #actions><Link :href="route('admin.products.create')" class="ui-primary-button">+ Nuevo producto</Link></template>
+                <template #actions><Link :href="route('admin.products.import.index')" class="ui-secondary-button">Importar archivo</Link><Link :href="route('admin.products.create')" class="ui-primary-button">+ Nuevo producto</Link></template>
             </PageHeader>
 
             <section class="ui-card p-4 sm:p-5" aria-label="Filtros de productos">

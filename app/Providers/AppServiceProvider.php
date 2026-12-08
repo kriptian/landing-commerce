@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Ai\Contracts\ProductDraftGenerator;
+use App\Services\Ai\GeminiProductDraftService;
 use App\Models\Store;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -17,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(ProductDraftGenerator::class, GeminiProductDraftService::class);
     }
 
     /**
@@ -76,6 +78,24 @@ class AppServiceProvider extends ServiceProvider
             return [
                 Limit::perMinute(2)->by('product-ai-user:'.($user?->id ?? $request->ip())),
                 Limit::perDay(20)->by('product-ai-store:'.$storeId),
+            ];
+        });
+
+        RateLimiter::for('report-ai', function (Request $request) {
+            $user = $request->user('web');
+
+            return [
+                Limit::perMinute(1)->by('report-ai-user:'.($user?->id ?? $request->ip())),
+                Limit::perDay(10)->by('report-ai-store:'.($user?->store_id ?? 'unknown')),
+            ];
+        });
+
+        RateLimiter::for('ondi-help', function (Request $request) {
+            $user = $request->user('web');
+
+            return [
+                Limit::perMinute(6)->by('ondi-help-user:'.($user?->id ?? $request->ip())),
+                Limit::perDay(40)->by('ondi-help-store:'.($user?->store_id ?? 'unknown')),
             ];
         });
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Services\CategoryService;
+use App\Services\Ai\AiUsageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -65,11 +66,14 @@ class ProductController extends Controller
         return back();
     }
 
-    public function create()
+    public function create(AiUsageService $usage)
     {
+        $store = auth()->user()->store;
+
         return Inertia::render('Products/Create', [
-            'categories' => $this->categories->tree(auth()->user()->store),
+            'categories' => $this->categories->tree($store),
             'aiEnabled' => config('ai.enabled') && filled(config('ai.gemini.api_key')),
+            'aiUsage' => $usage->summary($store),
         ]);
     }
 

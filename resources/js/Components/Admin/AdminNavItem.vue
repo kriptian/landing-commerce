@@ -4,6 +4,7 @@ import { isNavigationItemActive } from '@/Navigation/adminNavigation';
 
 const props = defineProps({
     item: { type: Object, required: true },
+    light: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['navigate', 'upgrade']);
@@ -31,22 +32,25 @@ const iconPaths = {
     <button
         v-if="item.state === 'locked'"
         type="button"
-        class="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-500 transition hover:bg-white/5 hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        class="group flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        :class="light ? 'border border-slate-200 bg-white text-slate-500 hover:border-amber-300 hover:bg-amber-50' : 'text-slate-500 hover:bg-white/5 hover:text-slate-300'"
         @click="emit('upgrade')"
     >
         <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path :d="iconPaths[item.icon]" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
         <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
-        <span class="rounded-md border border-amber-400/20 bg-amber-400/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">Pro</span>
+        <span class="rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide" :class="light ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-amber-400/20 bg-amber-400/10 text-amber-300'">Pro</span>
     </button>
 
     <Link
         v-else
         :href="route(item.routeName)"
         :aria-current="isNavigationItemActive(item) ? 'page' : undefined"
-        class="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-        :class="isNavigationItemActive(item) ? 'bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-950/20' : 'text-slate-300 hover:bg-white/5 hover:text-white'"
+        class="group flex min-h-12 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        :class="light
+            ? (isNavigationItemActive(item) ? 'bg-slate-950 text-white shadow-sm' : 'border border-slate-200 bg-white text-slate-700 hover:border-cyan-300 hover:bg-cyan-50')
+            : (isNavigationItemActive(item) ? 'bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-950/20' : 'text-slate-300 hover:bg-white/5 hover:text-white')"
         @click="emit('navigate')"
     >
         <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

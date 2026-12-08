@@ -26,6 +26,7 @@ class RestrictPhysicalSalesRole
                 'admin.physical-sales.store',
                 'admin.physical-sales.open-drawer',
                 'admin.physical-sales.show',
+                'admin.ondi.help',
                 'logout',
             ];
 

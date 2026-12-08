@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
+use App\Services\Ai\AiUsageService;
 
 class ReportController extends Controller
 {
@@ -16,7 +17,7 @@ class ReportController extends Controller
         $this->middleware('can:ver reportes')->only(['index', 'export']);
     }
 
-    public function index(Request $request)
+    public function index(Request $request, AiUsageService $usage)
     {
         // Validamos que las fechas que nos lleguen sean correctas
         $validated = $request->validate([
@@ -144,6 +145,8 @@ class ReportController extends Controller
             'physicalSales' => $physicalSales,
             'physicalSalesFilters' => $request->only(['start_date', 'end_date', 'search']),
             'expensesList' => $expensesList,
+            'aiEnabled' => config('ai.enabled') && filled(config('ai.gemini.api_key')),
+            'aiUsage' => $usage->summary($store),
         ]);
     }
 

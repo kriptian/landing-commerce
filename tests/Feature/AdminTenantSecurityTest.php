@@ -82,6 +82,28 @@ test('physical sale rejects a product from another tenant', function () {
     expect($store->physicalSales()->count())->toBe(0);
 });
 
+test('pos barcode lookup returns one active product from the current tenant', function () {
+    [$user, $store] = createTenant('Barcode tenant');
+    [, $otherStore] = createTenant('Other barcode tenant');
+    $product = createTenantProduct($store, 'Local barcode product', 100);
+    $foreignProduct = createTenantProduct($otherStore, 'Foreign barcode product', 200);
+    $product->update(['barcode' => '7701234567890']);
+    $foreignProduct->update(['barcode' => '7701234567890']);
+    $user->assignRole($store->roles()->where('name', 'physical-sales')->firstOrFail());
+
+    $this->actingAs($user)
+        ->getJson(route('admin.physical-sales.get-product-by-barcode', ['barcode' => '7701234567890']))
+        ->assertOk()
+        ->assertJsonPath('product.id', $product->id)
+        ->assertJsonMissing(['id' => $foreignProduct->id]);
+
+    $this->actingAs($user)
+        ->getJson(route('admin.physical-sales.search-products', ['q' => '7701234567890']))
+        ->assertOk()
+        ->assertJsonCount(1, 'products')
+        ->assertJsonPath('products.0.id', $product->id);
+});
+
 test('physical sale recalculates client supplied prices and totals', function () {
     [$user, $store] = createTenant('Secure POS tenant');
     $product = createTenantProduct($store, 'Authoritative product', 125);

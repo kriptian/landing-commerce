@@ -1,0 +1,1 @@
+import{o as a,c as t,e as o,M as r,n as l}from"./app-kubd6nvo.js";const m={class:"px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10"},c={__name:"AdminPage",props:{width:{type:String,default:"wide"}},setup(e){return(s,n)=>(a(),t("div",m,[o("div",{class:l(["mx-auto",e.width==="wide"?"max-w-[92rem]":"max-w-7xl"])},[r(s.$slots,"default")],2)]))}};export{c as _};

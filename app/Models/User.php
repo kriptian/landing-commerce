@@ -75,4 +75,9 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->hasMany(\App\Models\Cart::class);
     }
+
+    public function aiUsageEvents()
+    {
+        return $this->hasMany(AiUsageEvent::class);
+    }
 }

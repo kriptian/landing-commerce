@@ -142,6 +142,14 @@ const handleProductClick = (product) => {
     }
 };
 
+let lastManualSelection = { productId: null, at: 0 };
+const handleManualProductClick = (product) => {
+    const now = Date.now();
+    if (lastManualSelection.productId === product.id && now - lastManualSelection.at < 500) return;
+    lastManualSelection = { productId: product.id, at: now };
+    handleProductClick(product);
+};
+
 // Aplicar filtros
 const applyFilters = () => {
     filterForm.get(route('admin.physical-sales.index'), {
@@ -293,6 +301,9 @@ const searchQuery = ref('');
 const searchInput = ref(null); // Ref para el input de búsqueda
 const searchResults = ref([]);
 const isSearching = ref(false);
+let latestSearchRequest = 0;
+let searchTimeout;
+let barcodeLookupInProgress = false;
 
 // Función para enfocar el input de búsqueda
 const focusSearchInput = () => {
@@ -340,6 +351,9 @@ const showPosNotice = (message, title = 'No se pudo completar la accion', type =
 };
 // Referencias para el escáner de código de barras
 const html5QrCode = ref(null);
+const scannerStarting = ref(false);
+const scannerProcessing = ref(false);
+let scannerSession = 0;
 
 // Computed para el valor máximo del descuento
 const maxDiscountValue = computed(() => {
@@ -464,30 +478,25 @@ const filteredProducts = computed(() => {
 });
 
 // Buscar productos
-const searchProducts = async () => {
-    if (!searchQuery.value.trim()) {
+const searchProducts = async (query = searchQuery.value) => {
+    const normalizedQuery = String(query || '').trim();
+    if (!normalizedQuery) {
         searchResults.value = [];
         return;
     }
 
+    const requestId = ++latestSearchRequest;
     isSearching.value = true;
     try {
         const response = await window.axios.get(route('admin.physical-sales.search-products'), {
-            params: { q: searchQuery.value }
+            params: { q: normalizedQuery }
         });
-        const products = response.data?.products || [];
-        searchResults.value = products;
-        
-        // En móvil, si hay un solo resultado, agregarlo automáticamente
-        if (products.length === 1 && window.innerWidth < 1024) {
-            handleProductClick(products[0]);
-            searchQuery.value = '';
-            searchResults.value = [];
-        }
+        if (requestId !== latestSearchRequest || searchQuery.value.trim() !== normalizedQuery) return;
+        searchResults.value = response.data?.products || [];
     } catch (error) {
-        searchResults.value = [];
+        if (requestId === latestSearchRequest) searchResults.value = [];
     } finally {
-        isSearching.value = false;
+        if (requestId === latestSearchRequest) isSearching.value = false;
     }
 };
 
@@ -497,8 +506,9 @@ const searchByBarcode = async (barcode) => {
     // Los códigos de barras pueden venir con espacios (ej: "7 898024 397861" -> "7898024397861")
     const cleanedBarcode = barcode.replace(/\s+/g, '').trim();
     
-    if (!cleanedBarcode) return;
+    if (!cleanedBarcode || barcodeLookupInProgress) return false;
 
+    barcodeLookupInProgress = true;
     try {
         const response = await window.axios.get(route('admin.physical-sales.get-product-by-barcode'), {
             params: { barcode: cleanedBarcode }
@@ -532,6 +542,9 @@ const searchByBarcode = async (barcode) => {
                 handleProductClick(product);
                 barcodeInput.value = '';
             }
+            searchQuery.value = '';
+            searchResults.value = [];
+            return true;
         } else {
             showPosNotice('No encontramos un producto con ese codigo de barras.', 'Producto no encontrado');
             focusSearchInput();
@@ -539,7 +552,24 @@ const searchByBarcode = async (barcode) => {
     } catch (error) {
         showPosNotice('Revisa la conexion e intenta buscar el producto nuevamente.', 'No se pudo buscar el producto');
         focusSearchInput();
+    } finally {
+        barcodeLookupInProgress = false;
     }
+
+    return false;
+};
+
+const submitSearch = async () => {
+    clearTimeout(searchTimeout);
+    const query = searchQuery.value.trim();
+    if (!query) return;
+    const cleaned = query.replace(/\s+/g, '');
+    if (cleaned.length >= 8 && /^\d+$/.test(cleaned)) {
+        const found = await searchByBarcode(cleaned);
+        if (found) playBeep();
+        return;
+    }
+    await searchProducts(query);
 };
 
 // Calcular precio con descuento
@@ -878,15 +908,20 @@ const recalculateItemTotal = (index) => {
 
 // Inicializar escáner de código de barras
 const initBarcodeScanner = async () => {
+    if (scannerStarting.value || html5QrCode.value || scannerProcessing.value) return;
+    const session = ++scannerSession;
+    scannerStarting.value = true;
     try {
         showBarcodeScanner.value = true;
         await nextTick();
         
         const { Html5Qrcode } = await import('html5-qrcode');
+        if (session !== scannerSession || !showBarcodeScanner.value) return;
         const scannerElement = document.getElementById('barcode-scanner-sales');
         if (!scannerElement) return;
 
-        html5QrCode.value = new Html5Qrcode(scannerElement.id);
+        const scanner = new Html5Qrcode(scannerElement.id);
+        html5QrCode.value = scanner;
         
         // Configuración para códigos de barras
         const config = {
@@ -894,38 +929,33 @@ const initBarcodeScanner = async () => {
             qrbox: { width: 250, height: 250 }
         };
 
-        // Intentar usar cámara trasera primero, luego frontal
+        const onDecoded = async (decodedText) => {
+            if (scannerProcessing.value || session !== scannerSession) return;
+            scannerProcessing.value = true;
+            playBeep();
+            await closeBarcodeScanner();
+            try {
+                await searchByBarcode(decodedText);
+            } finally {
+                scannerProcessing.value = false;
+            }
+        };
+
         try {
-            await html5QrCode.value.start(
+            await scanner.start(
                 { facingMode: "environment" },
                 config,
-                async (decodedText) => {
-                    // Reproducir beep al detectar código
-                    playBeep();
-                    // Cuando se detecta un código, buscar el producto y agregarlo al carrito
-                    await searchByBarcode(decodedText);
-                    closeBarcodeScanner();
-                },
-                (errorMessage) => {
-                    // Ignorar errores de escaneo continuo
-                }
+                onDecoded,
+                () => {}
             );
         } catch (err) {
-            // Si falla con cámara trasera, intentar frontal
+            if (session !== scannerSession) return;
             try {
-                await html5QrCode.value.start(
+                await scanner.start(
                     { facingMode: "user" },
                     config,
-                    async (decodedText) => {
-                        // Reproducir beep al detectar código
-                        playBeep();
-                        // Cuando se detecta un código, buscar el producto y agregarlo al carrito
-                        await searchByBarcode(decodedText);
-                        closeBarcodeScanner();
-                    },
-                    (errorMessage) => {
-                        // Ignorar errores de escaneo continuo
-                    }
+                    onDecoded,
+                    () => {}
                 );
             } catch (err2) {
                 showPosNotice('Permite el acceso a la camara en la configuracion del navegador e intenta nuevamente.', 'Camara no disponible');
@@ -935,21 +965,29 @@ const initBarcodeScanner = async () => {
     } catch (error) {
         showPosNotice('Cierra otras aplicaciones que usen la camara e intenta nuevamente.', 'No se pudo iniciar el escaner');
         showBarcodeScanner.value = false;
+    } finally {
+        scannerStarting.value = false;
     }
 };
 
 // Cerrar escáner
 const closeBarcodeScanner = async () => {
-    if (html5QrCode.value) {
+    scannerSession += 1;
+    showBarcodeScanner.value = false;
+    const scanner = html5QrCode.value;
+    html5QrCode.value = null;
+    if (scanner) {
         try {
-            await html5QrCode.value.stop();
-            await html5QrCode.value.clear();
+            await scanner.stop();
         } catch (err) {
             // Error silenciado
         }
-        html5QrCode.value = null;
+        try {
+            await scanner.clear();
+        } catch (err) {
+            // Error silenciado
+        }
     }
-    showBarcodeScanner.value = false;
 };
 
 // Abrir cajón de la registradora
@@ -1374,58 +1412,20 @@ const hasActivePromotion = (product) => (
 
 // Limpiar al desmontar
 onBeforeUnmount(() => {
+    clearTimeout(searchTimeout);
+    latestSearchRequest += 1;
     closeBarcodeScanner();
 });
 
-// Watch para búsqueda automática y detección de código de barras
-let searchTimeout;
-watch(searchQuery, async (newValue) => {
+// Una sola búsqueda diferida evita solicitudes superpuestas al escribir o escanear.
+watch(searchQuery, (newValue) => {
     clearTimeout(searchTimeout);
-    
-    // Si el valor parece un código de barras (solo números, más de 8 dígitos), intentar buscar directamente
-    const cleanedValue = newValue.replace(/\s+/g, '').trim();
-    if (cleanedValue.length >= 8 && /^\d+$/.test(cleanedValue)) {
-        // Parece un código de barras, intentar buscar y agregar automáticamente
-        try {
-            const response = await window.axios.get(route('admin.physical-sales.get-product-by-barcode'), {
-                params: { barcode: cleanedValue }
-            });
-            
-            if (response.data?.product) {
-                const product = response.data.product;
-                const matchedOption = response.data.matched_variant_option;
-                
-                let variantToAdd = null;
-                if (matchedOption && product.variants && product.variants.length > 0) {
-                    const matches = product.variants.filter(v => {
-                         return v.options && Object.values(v.options).some(val => val === matchedOption.name);
-                    });
-                    if (matches.length === 1) {
-                        variantToAdd = matches[0];
-                    }
-                }
-                
-                if (variantToAdd) {
-                    addToCart(product, variantToAdd);
-                } else {
-                     // Si tiene variantes y no se encontró una específica única,
-                     // handleProductClick abrirá el modal de forma estándar
-                     handleProductClick(product);
-                }
-                
-                searchQuery.value = '';
-                playBeep();
-                return;
-            }
-        } catch (error) {
-            // Si no se encuentra, continuar con búsqueda normal
-        }
-    }
-    
-    // Búsqueda normal
+    latestSearchRequest += 1;
+    isSearching.value = false;
     searchTimeout = setTimeout(() => {
-        if (searchQuery.value.trim().length >= 2) {
-            searchProducts();
+        const query = newValue.trim();
+        if (query.length >= 2) {
+            searchProducts(query);
         } else {
             searchResults.value = [];
         }
@@ -1470,7 +1470,7 @@ watch([
                 <header class="shrink-0 border-b border-slate-200 p-4">
                     <div class="flex items-center gap-3">
                         <button type="button" class="flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm font-bold text-slate-600 hover:bg-slate-50" @click="handleExit"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>Salir</button>
-                        <div class="relative flex-1"><svg class="absolute left-4 top-3.5 h-5 w-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg><input ref="searchInput" v-model="searchQuery" type="search" placeholder="Busca por nombre, codigo o variante" class="h-12 w-full rounded-xl border-slate-200 bg-slate-50 pl-11 pr-14 text-sm font-medium focus:border-indigo-500 focus:bg-white focus:ring-indigo-500" @keyup.enter="searchProducts" /><button type="button" class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50" title="Escanear codigo de barras" @click="initBarcodeScanner"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5v4m0-4h4m14 0h-4m4 0v4M3 19v-4m0 4h4m14 0h-4m4 0v-4M7 8v8m3-8v8m4-8v8m3-8v8" /></svg></button></div>
+                        <div class="relative flex-1"><svg class="absolute left-4 top-3.5 h-5 w-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg><input ref="searchInput" v-model="searchQuery" type="search" placeholder="Busca por nombre, codigo o variante" class="h-12 w-full rounded-xl border-slate-200 bg-slate-50 pl-11 pr-14 text-sm font-medium focus:border-indigo-500 focus:bg-white focus:ring-indigo-500" @keyup.enter.prevent="submitSearch" /><button type="button" :disabled="scannerStarting || scannerProcessing" class="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50 disabled:opacity-40" title="Escanear codigo de barras" @click="initBarcodeScanner"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5v4m0-4h4m14 0h-4m4 0v4M3 19v-4m0 4h4m14 0h-4m4 0v-4M7 8v8m3-8v8m4-8v8m3-8v8" /></svg></button></div>
                         <button v-if="canRegisterExpenses" type="button" class="flex h-11 items-center gap-2 rounded-xl bg-rose-50 px-3 text-sm font-bold text-rose-700 hover:bg-rose-100" @click="showExpenseModal = true"><span class="text-lg">+</span> Registrar gasto</button>
                     </div>
                     <div class="mt-4 flex gap-2 overflow-x-auto pb-1"><button type="button" class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition" :class="selectedCategory === null ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" @click="selectedCategory = null; searchQuery = ''">Todos</button><button v-for="category in categories" :key="category.id" type="button" class="whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition" :class="selectedCategory === category.id ? 'bg-slate-950 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" @click="selectedCategory = category.id; searchQuery = ''">{{ category.name }}</button></div>
@@ -1478,7 +1478,7 @@ watch([
                 <div class="flex items-center justify-between px-5 pb-1 pt-4"><div><p class="text-xs font-extrabold uppercase tracking-[0.18em] text-indigo-600">Catalogo</p><h1 class="mt-1 text-xl font-black text-slate-950">Elige los productos</h1></div><span class="text-sm font-semibold text-slate-500">{{ filteredProducts.length }} disponibles</span></div>
                 <div class="flex-1 overflow-y-auto p-5">
                     <div v-if="!filteredProducts.length" class="flex h-full min-h-64 flex-col items-center justify-center text-center"><span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl">⌕</span><p class="mt-4 font-bold text-slate-800">No encontramos productos</p><p class="mt-1 text-sm text-slate-500">Prueba otra categoria o termino de busqueda.</p></div>
-                    <div v-else class="grid grid-cols-2 gap-4 xl:grid-cols-3 2xl:grid-cols-4"><button v-for="product in filteredProducts" :key="product.id" type="button" class="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-xl hover:shadow-indigo-100/60" @click="handleProductClick(product)"><div class="relative aspect-[4/3] overflow-hidden bg-slate-100"><img v-if="product.main_image_url" :src="product.main_image_url" :alt="product.name" class="h-full w-full object-contain p-2 transition duration-300 group-hover:scale-105" /><div v-else class="flex h-full items-center justify-center text-3xl text-slate-300">□</div><span class="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-slate-950 text-xl font-light text-white shadow-lg transition group-hover:bg-indigo-600">+</span></div><div class="p-3"><h2 class="line-clamp-2 min-h-10 text-sm font-bold leading-5 text-slate-800">{{ product.name }}</h2><div class="mt-2 flex items-end justify-between gap-2"><div><span v-if="hasActivePromotion(product)" class="block text-[11px] text-slate-400 line-through">{{ formatCurrency(calculatePriceWithDiscount(product).originalPrice) }}</span><strong class="text-base text-slate-950">{{ formatCurrency(calculatePriceWithDiscount(product).finalPrice) }}</strong></div><span v-if="product.track_inventory" class="text-[11px] font-semibold text-slate-400">Stock {{ product.quantity ?? 0 }}</span></div></div></button></div>
+                    <div v-else class="grid grid-cols-2 gap-4 xl:grid-cols-3 2xl:grid-cols-4"><button v-for="product in filteredProducts" :key="product.id" type="button" class="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-xl hover:shadow-indigo-100/60" @click="handleManualProductClick(product)"><div class="relative aspect-[4/3] overflow-hidden bg-slate-100"><img v-if="product.main_image_url" :src="product.main_image_url" :alt="product.name" class="h-full w-full object-contain p-2 transition duration-300 group-hover:scale-105" /><div v-else class="flex h-full items-center justify-center text-3xl text-slate-300">□</div><span class="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-slate-950 text-xl font-light text-white shadow-lg transition group-hover:bg-indigo-600">+</span></div><div class="p-3"><h2 class="line-clamp-2 min-h-10 text-sm font-bold leading-5 text-slate-800">{{ product.name }}</h2><div class="mt-2 flex items-end justify-between gap-2"><div><span v-if="hasActivePromotion(product)" class="block text-[11px] text-slate-400 line-through">{{ formatCurrency(calculatePriceWithDiscount(product).originalPrice) }}</span><strong class="text-base text-slate-950">{{ formatCurrency(calculatePriceWithDiscount(product).finalPrice) }}</strong></div><span v-if="product.track_inventory" class="text-[11px] font-semibold text-slate-400">Stock {{ product.quantity ?? 0 }}</span></div></div></button></div>
                 </div>
             </section>
 
@@ -1545,13 +1545,13 @@ watch([
                             type="text"
                             placeholder="Buscar producto..."
                             class="h-11 w-full rounded-xl border-slate-200 bg-slate-50 pl-10 pr-12 text-sm font-medium focus:border-indigo-500 focus:bg-white focus:ring-indigo-500"
-                            @keyup.enter="searchProducts"
-                            @input="searchProducts"
+                            @keyup.enter.prevent="submitSearch"
                         />
                         <svg class="absolute left-3 top-3 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                         </svg>
                         <button
+                            :disabled="scannerStarting || scannerProcessing"
                             @click="initBarcodeScanner"
                             class="absolute right-2 top-1.5 flex h-8 w-8 items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-50"
                             title="Escanear código de barras"
@@ -1568,7 +1568,7 @@ watch([
                     <div
                         v-for="product in searchResults"
                         :key="product.id"
-                        @click="handleProductClick(product); searchQuery = ''; searchResults = []"
+                        @click="handleManualProductClick(product); searchQuery = ''; searchResults = []"
                         class="flex cursor-pointer items-center gap-3 border-b border-slate-100 px-4 py-3 hover:bg-indigo-50"
                     >
                         <div class="w-12 h-12 bg-gray-100 rounded flex items-center justify-center flex-shrink-0">
@@ -2202,8 +2202,7 @@ watch([
                         type="text"
                         placeholder="Buscar producto..."
                         class="h-12 w-full rounded-xl border-slate-200 bg-slate-50 pl-10 pr-4 text-sm font-medium focus:border-indigo-500 focus:bg-white focus:ring-indigo-500"
-                        @keyup.enter="searchProducts"
-                        @input="searchProducts"
+                        @keyup.enter.prevent="submitSearch"
                     />
                     <svg class="absolute left-3 top-2.5 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -2244,7 +2243,7 @@ watch([
                             v-for="product in filteredProducts"
                             :key="product.id"
                             class="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-left transition hover:border-indigo-300 hover:shadow-lg"
-                            @click="handleProductClick(product); showProductCatalogModal = false"
+                            @click="handleManualProductClick(product); showProductCatalogModal = false"
                         >
                             <div class="relative flex aspect-square items-center justify-center overflow-hidden bg-slate-100">
                                 <img 

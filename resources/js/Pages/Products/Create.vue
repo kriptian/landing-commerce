@@ -14,6 +14,7 @@ import AdminPage from '@/Components/Admin/AdminPage.vue';
 const props = defineProps({
     categories: Array,
     aiEnabled: Boolean,
+    aiUsage: { type: Object, default: () => ({ limit: 0, used: 0, remaining: 0 }) },
 });
 
 import { usePage } from '@inertiajs/vue3';
@@ -202,6 +203,16 @@ const form = useForm({
     variants: [], // Mantener para retrocompatibilidad
     variant_attributes: [],
 });
+const activeStep = ref('essential');
+const productSteps = [
+    { id: 'essential', number: 1, label: 'Datos esenciales', hint: 'Nombre, precio e inventario' },
+    { id: 'options', number: 2, label: 'Opciones', hint: 'Tallas, colores o versiones' },
+    { id: 'photos', number: 3, label: 'Fotos', hint: 'Imágenes del producto' },
+];
+const goToStep = step => {
+    activeStep.value = step;
+    nextTick(() => document.getElementById('product-steps')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+};
 
 const applyAiDraft = (draft) => {
     Object.entries(draft).forEach(([field, value]) => {
@@ -827,6 +838,10 @@ const submit = () => {
     form.post(route('admin.products.store'), {
         preserveScroll: true,
         onError: async () => {
+            const errorKeys = Object.keys(form.errors);
+            activeStep.value = errorKeys.some(key => key.startsWith('gallery'))
+                ? 'photos'
+                : errorKeys.some(key => key.startsWith('variant')) ? 'options' : 'essential';
             // Llevar el foco/scroll al primer error y dejar claro qué falta
             await nextTick();
             // Construir mensajes legibles
@@ -842,7 +857,7 @@ const submit = () => {
             }
             errorMessages.value = msgs;
             showErrors.value = msgs.length > 0;
-            const firstErrorField = Object.keys(form.errors)[0];
+            const firstErrorField = errorKeys[0];
             const el = document.getElementById(firstErrorField);
             if (el && typeof el.scrollIntoView === 'function') {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -874,35 +889,42 @@ const checkEnter = (e) => {
                     <Link :href="route('admin.products.index')" class="text-sm font-semibold text-indigo-700 hover:text-indigo-900">&larr; Volver a productos</Link>
                     <p class="mt-5 text-xs font-bold uppercase tracking-[0.18em] text-indigo-600">Nuevo producto</p>
                     <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-950">Prepara tu producto para vender</h1>
-                    <p class="mt-2 max-w-2xl text-sm text-slate-600 sm:text-base">Completa primero lo esencial. Las opciones, imagenes y detalles avanzados pueden agregarse despues.</p>
+                    <p class="mt-2 max-w-2xl text-sm text-slate-600 sm:text-base">Avanza por etapas. Solo necesitas nombre, precio y categoría para comenzar.</p>
                 </div>
                 <span class="inline-flex w-fit rounded-full bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">Sin guardar</span>
             </div>
 
             <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
                 <form id="product-form" @submit.prevent="submit" @keydown.enter="checkEnter" class="min-w-0 space-y-6">
-                            <ProductAiAssistant :enabled="aiEnabled" @apply="applyAiDraft" />
+                    <ProductAiAssistant :enabled="aiEnabled" :initial-usage="aiUsage" @apply="applyAiDraft" />
 
-                    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                    <nav id="product-steps" aria-label="Etapas para crear el producto" class="sticky top-2 z-20 grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur sm:gap-2 sm:p-2">
+                        <button v-for="step in productSteps" :key="step.id" type="button" class="flex min-w-0 items-center justify-center gap-2 rounded-xl px-2 py-2.5 text-left transition sm:justify-start sm:px-3" :class="activeStep === step.id ? 'bg-slate-950 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'" @click="goToStep(step.id)">
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-black" :class="activeStep === step.id ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600'">{{ step.number }}</span>
+                            <span class="min-w-0"><strong class="block truncate text-xs sm:text-sm">{{ step.label }}</strong><span class="hidden truncate text-[11px] opacity-70 lg:block">{{ step.hint }}</span></span>
+                        </button>
+                    </nav>
+
+                    <section v-show="activeStep === 'essential'" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
                         <div class="mb-6 flex items-start gap-4">
                             <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white">1</span>
-                            <div><h2 class="text-lg font-bold text-slate-950">Informacion principal</h2><p class="mt-1 text-sm text-slate-500">Nombre, precio, categoria y datos que necesitas para empezar.</p></div>
+                            <div><h2 class="text-lg font-bold text-slate-950">Información principal</h2><p class="mt-1 text-sm text-slate-500">Los campos marcados como obligatorios son suficientes para crear el producto.</p></div>
                         </div>
                         <div class="grid grid-cols-1 gap-7 xl:grid-cols-2">
                             <div>
                                 <div class="mb-4">
-                                    <label for="name" class="block font-medium text-sm text-gray-700">Nombre</label>
+                                    <label for="name" class="block font-semibold text-sm text-gray-700">Nombre del producto <span class="text-rose-600">*</span></label>
                                     <input id="name" v-model="form.name" type="text" class="block mt-1 w-full rounded-md shadow-sm border-gray-300" required>
                                     <p v-if="form.errors.name" class="mt-1 text-sm text-red-600">{{ form.errors.name }}</p>
                                 </div>
                                 <div class="mb-4">
-                                    <label for="barcode" class="block font-medium text-sm text-gray-700 mb-1">Código de Barras (Opcional)</label>
-                                    <div class="flex gap-2">
+                                    <label for="barcode" class="block font-medium text-sm text-gray-700 mb-1">Código de barras <span class="font-normal text-slate-400">(opcional)</span></label>
+                                    <div class="flex flex-col gap-2 sm:flex-row">
                                         <input 
                                             id="barcode" 
                                             v-model="form.barcode" 
                                             type="text" 
-                                            class="flex-1 block mt-1 rounded-md shadow-sm border-gray-300" 
+                                            class="block w-full flex-1 rounded-md border-gray-300 shadow-sm sm:mt-1"
                                             placeholder="Ej: 1234567890123"
                                             :disabled="hasSpecificBarcode"
                                             :class="{ 'bg-gray-100 cursor-not-allowed': hasSpecificBarcode }"
@@ -911,7 +933,7 @@ const checkEnter = (e) => {
                                         <button
                                             type="button"
                                             @click="startBarcodeScanner"
-                                            class="px-4 py-2 mt-1 bg-blue-600 text-white rounded-md hover:bg-blue-700 flex items-center gap-2 whitespace-nowrap"
+                                            class="flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 sm:mt-1"
                                             title="Escanear código de barras"
                                         >
                                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -922,7 +944,7 @@ const checkEnter = (e) => {
                                     </div>
                                 </div>
                                 <div class="mb-4">
-                                    <label for="price" class="block font-medium text-sm text-gray-700">Precio (Principal)</label>
+                                    <label for="price" class="block font-semibold text-sm text-gray-700">Precio de venta <span class="text-rose-600">*</span></label>
                                     <input id="price" v-model="form.price" type="number" step="0.01" class="block mt-1 w-full rounded-md shadow-sm border-gray-300" required>
                                     <p v-if="form.errors.price" class="mt-1 text-sm text-red-600">{{ form.errors.price }}</p>
                                 </div>
@@ -930,7 +952,7 @@ const checkEnter = (e) => {
                                 <div class="p-4 border rounded-md bg-gray-50">
                                     <label class="inline-flex items-center gap-2 mb-3 select-none">
                                         <input type="checkbox" v-model="form.track_inventory" class="rounded">
-                                        <span class="font-semibold">Controlar inventario</span>
+                                        <span class="font-semibold">Quiero controlar existencias</span>
                                     </label>
                                     <h4 v-if="form.track_inventory" class="font-semibold text-gray-800 mb-2">Inventario y Precios</h4>
                                     <p v-if="form.track_inventory" class="text-xs text-gray-500 mb-4">
@@ -938,9 +960,7 @@ const checkEnter = (e) => {
                                     </p>
                                     <div v-if="form.track_inventory" class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
-                                            <label for="quantity" class="block font-medium text-sm text-gray-700 flex items-center">Inventario (Total)
-                                                <InfoTip class="ml-1 md:hidden" text="Stock si no hay variantes. Con variantes, se suma automáticamente." />
-                                            </label>
+                                            <label for="quantity" class="block text-sm font-medium text-gray-700">Cantidad disponible</label>
                                             <input 
                                                 id="quantity" 
                                                 v-model="form.quantity" 
@@ -954,9 +974,7 @@ const checkEnter = (e) => {
                                             <p v-if="form.errors.quantity" class="mt-1 text-sm text-red-600">{{ form.errors.quantity }}</p>
                                         </div>
                                         <div>
-                                            <label for="alert" class="block font-medium text-sm text-gray-700 flex items-center">Alerta (Opcional)
-                                                <InfoTip class="ml-1 md:hidden" text="Se considera bajo stock cuando cantidad ≤ alerta." />
-                                            </label>
+                                            <label for="alert" class="block text-sm font-medium text-gray-700">Avisar cuando queden</label>
                                             <input 
                                                 id="alert" 
                                                 v-model="form.alert" 
@@ -968,9 +986,7 @@ const checkEnter = (e) => {
                                             />
                                         </div>
                                         <div>
-                                            <label for="purchase_price" class="block font-medium text-sm text-gray-700 flex items-center">Precio de compra
-                                                <InfoTip class="ml-1 md:hidden" text="Costo de adquisición del producto." />
-                                            </label>
+                                            <label for="purchase_price" class="block text-sm font-medium text-gray-700">Costo de compra</label>
                                             <input 
                                                 id="purchase_price" 
                                                 v-model="form.purchase_price" 
@@ -990,7 +1006,10 @@ const checkEnter = (e) => {
                                 </div>
                             </div>
                             
-                            <div>
+                            <details class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                                <summary class="cursor-pointer list-none font-bold text-slate-900"><span class="flex items-center justify-between gap-3">Descripción y detalles <span class="rounded-full bg-white px-2 py-1 text-[10px] uppercase tracking-wide text-slate-500">Opcional</span></span></summary>
+                                <p class="mt-1 text-xs text-slate-500">Ayudan a tus clientes a entender y encontrar el producto.</p>
+                                <div class="mt-4">
                                 <div class="mb-4">
                                     <label for="short_description" class="block font-medium text-sm text-gray-700">Descripción Corta</label>
                                     <textarea id="short_description" v-model="form.short_description" class="block mt-1 w-full rounded-md shadow-sm border-gray-300" rows="3"></textarea>
@@ -1012,11 +1031,13 @@ const checkEnter = (e) => {
                                     <p class="mt-1 text-xs text-gray-500">Estas palabras clave ayudan a mejorar el SEO del producto. No son visibles para los clientes.</p>
                                 </div>
                                 </details>
-                            </div>
+                                </div>
+                            </details>
                         </div>
+                        <div class="mt-6 flex justify-end border-t border-slate-100 pt-5"><button type="button" class="inline-flex min-h-11 items-center rounded-xl bg-slate-950 px-5 text-sm font-bold text-white hover:bg-slate-800" @click="goToStep('options')">Continuar a opciones &rarr;</button></div>
                     </section>
 
-                    <div class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div v-show="activeStep === 'options'" class="rounded-2xl border border-slate-200 bg-white shadow-sm">
                                 <div>
                                     <div class="p-5 sm:p-7">
                                         <div class="flex items-center justify-between">
@@ -1046,7 +1067,7 @@ const checkEnter = (e) => {
                                         
                                         <div class="mt-4 border rounded-lg divide-y">
                                             <p v-if="variantParents.length === 0" class="text-sm text-gray-500 p-3">
-                                                Aún no hay variantes principales. Agregá una usando el botón de abajo.
+                                                 No has agregado opciones. Puedes continuar si el producto no tiene tallas, colores u otras versiones.
                                             </p>
                                             
                                             <div v-for="(parent, parentIndex) in variantParents" :key="`parent-${parentIndex}`" class="p-3 hover:bg-gray-50">
@@ -1145,7 +1166,7 @@ const checkEnter = (e) => {
                                                     <div v-for="(child, childIndex) in parent.children" :key="`child-${parentIndex}-${childIndex}`" class="py-2 flex justify-between items-start">
                                                         <div class="flex-1 grid grid-cols-1 md:grid-cols-3 gap-3">
                                                             <div>
-                                                                <label class="block text-xs font-medium text-gray-600 mb-1">Nombre</label>
+                                                                <label class="block text-xs font-medium text-gray-600 mb-1">Valor de la opción</label>
                                                                 <input 
                                                                     v-model="child.name" 
                                                                     type="text" 
@@ -1268,13 +1289,13 @@ const checkEnter = (e) => {
                                         
                                         <!-- Formulario para agregar nueva variante principal (Restringido si hay códigos de barras configurados) -->
                                         <div v-if="variantParents.length < 1" class="mt-6 border-t pt-4">
-                                            <label class="block font-medium text-sm text-gray-700">Añadir Nueva Variante Principal</label>
+                                            <label class="block font-medium text-sm text-gray-700">Tipo de opción</label>
                                             <div class="mt-2 flex items-center gap-2">
                                                 <input 
                                                     type="text" 
                                                     v-model="newVariantName" 
                                                     class="block w-full rounded-md shadow-sm border-gray-300" 
-                                                    placeholder="Nombre de la nueva variante principal"
+                                                    placeholder="Ejemplo: Color o Talla"
                                                     @keyup.enter="addVariantParent"
                                                 />
                                                 <button 
@@ -1295,11 +1316,12 @@ const checkEnter = (e) => {
                                                 </button>
                                             </div>
                                         </div>
+                                        <div class="mt-6 flex flex-col-reverse gap-2 border-t border-slate-100 pt-5 sm:flex-row sm:justify-between"><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-5 text-sm font-bold text-slate-700" @click="goToStep('essential')">&larr; Volver</button><button type="button" class="min-h-11 rounded-xl bg-slate-950 px-5 text-sm font-bold text-white hover:bg-slate-800" @click="goToStep('photos')">Continuar a fotos &rarr;</button></div>
                                     </div>
                     </div>
 
-                    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
-                                <div class="mb-5 flex items-start gap-4"><span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sm font-bold text-sky-700">3</span><div><h2 class="text-lg font-bold text-slate-950">Fotos del producto</h2><p class="mt-1 text-sm text-slate-500">Muestra el producto desde varios angulos para dar mas confianza al comprador.</p></div></div>
+                    <section v-show="activeStep === 'photos'" class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+                                <div class="mb-5 flex items-start gap-4"><span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sm font-bold text-sky-700">3</span><div><h2 class="text-lg font-bold text-slate-950">Fotos del producto</h2><p class="mt-1 text-sm text-slate-500">Muestra el producto desde varios ángulos. También puedes agregarlas después.</p></div></div>
                                 <p class="text-sm text-gray-600 mb-4">
                                     Estas imágenes se agregarán a la galería general del producto. Las imágenes de las variantes se muestran cuando se selecciona esa opción.
                                 </p>
@@ -1308,6 +1330,7 @@ const checkEnter = (e) => {
                                     <input id="gallery_files" @input="onGalleryInput($event)" type="file" multiple class="block mt-1 w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
                                     <p class="mt-1 text-xs text-gray-500">Formatos de imagen y hasta 2 MB por archivo.</p>
                                 </div>
+                                <div class="mt-6 flex justify-start border-t border-slate-100 pt-5"><button type="button" class="min-h-11 rounded-xl border border-slate-200 px-5 text-sm font-bold text-slate-700" @click="goToStep('options')">&larr; Volver a opciones</button></div>
                     </section>
 
                             <div class="sticky bottom-3 z-20 flex items-center justify-end rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur xl:hidden">

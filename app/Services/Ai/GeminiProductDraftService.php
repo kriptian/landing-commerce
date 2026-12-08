@@ -2,20 +2,23 @@
 
 namespace App\Services\Ai;
 
+use App\Services\Ai\Contracts\ProductDraftGenerator;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-class GeminiProductDraftService
+class GeminiProductDraftService implements ProductDraftGenerator
 {
+    public function __construct(private readonly GeminiResponseGuard $responseGuard) {}
+
     /**
      * @param  array<int, string>  $categoryNames
-     * @return array<string, mixed>
      *
      * @throws ConnectionException
      */
-    public function generate(?UploadedFile $image, ?string $context, array $categoryNames): array
+    public function generate(?UploadedFile $image, ?string $context, array $categoryNames): ProductDraftResult
     {
         $configuration = config('ai.gemini');
         $apiKey = (string) ($configuration['api_key'] ?? '');
@@ -47,32 +50,37 @@ class GeminiProductDraftService
             ->acceptJson()
             ->connectTimeout(10)
             ->timeout((int) $configuration['timeout'])
+            ->retry(3, 500, fn ($exception) => $exception instanceof ConnectionException
+                || ($exception instanceof RequestException && in_array($exception->response->status(), [429, 500, 502, 503, 504], true)), false)
             ->post("{$endpoint}/models/{$model}:generateContent", [
                 'contents' => [['role' => 'user', 'parts' => $parts]],
                 'generationConfig' => [
                     'temperature' => 0.25,
                     'maxOutputTokens' => 1200,
                     'responseMimeType' => 'application/json',
-                    'responseSchema' => $this->responseSchema(),
+                    'responseJsonSchema' => $this->responseSchema(),
                 ],
             ]);
 
-        if ($response->status() === 429) {
-            throw new RuntimeException('Gemini alcanzó su límite temporal. Intenta más tarde.');
-        }
-
-        if ($response->failed()) {
-            throw new RuntimeException('Gemini no pudo generar el borrador en este momento.');
-        }
+        $this->responseGuard->ensureSuccessful($response, 'product_draft', 'Ondi no pudo generar el borrador en este momento.');
 
         $text = $response->json('candidates.0.content.parts.0.text');
         $draft = is_string($text) ? json_decode($text, true) : null;
 
         if (! is_array($draft)) {
-            throw new RuntimeException('Gemini devolvió una respuesta que no se pudo validar.');
+            throw new RuntimeException('Ondi devolvió una respuesta que no se pudo validar.');
         }
 
-        return $this->normalize($draft);
+        $inputTokens = (int) $response->json('usageMetadata.promptTokenCount', 0);
+        $outputTokens = (int) $response->json('usageMetadata.candidatesTokenCount', 0);
+
+        return new ProductDraftResult(
+            draft: $this->normalize($draft),
+            inputTokens: $inputTokens,
+            outputTokens: $outputTokens,
+            totalTokens: (int) $response->json('usageMetadata.totalTokenCount', $inputTokens + $outputTokens),
+            providerRequestId: $response->header('x-request-id'),
+        );
     }
 
     /** @param array<int, string> $categoryNames */
@@ -98,15 +106,15 @@ PROMPT;
     private function responseSchema(): array
     {
         return [
-            'type' => 'OBJECT',
+            'type' => 'object',
             'required' => ['name', 'short_description', 'long_description', 'specifications', 'meta_keywords', 'category_name'],
             'properties' => [
-                'name' => ['type' => 'STRING'],
-                'short_description' => ['type' => 'STRING'],
-                'long_description' => ['type' => 'STRING'],
-                'specifications' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
-                'meta_keywords' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
-                'category_name' => ['type' => 'STRING'],
+                'name' => ['type' => 'string'],
+                'short_description' => ['type' => 'string'],
+                'long_description' => ['type' => 'string'],
+                'specifications' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'meta_keywords' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'category_name' => ['type' => 'string'],
             ],
         ];
     }
@@ -133,7 +141,7 @@ PROMPT;
         ];
 
         if ($normalized['name'] === '') {
-            throw new RuntimeException('Gemini no pudo identificar un nombre para el producto.');
+            throw new RuntimeException('Ondi no pudo identificar un nombre para el producto.');
         }
 
         return $normalized;

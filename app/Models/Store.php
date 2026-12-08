@@ -215,6 +215,11 @@ class Store extends Model
         return $this->hasMany(\App\Models\Expense::class);
     }
 
+    public function aiUsageEvents()
+    {
+        return $this->hasMany(AiUsageEvent::class);
+    }
+
     public function paymentReminder(): HasOne
     {
         return $this->hasOne(StorePaymentReminder::class);

@@ -5,21 +5,22 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "lint": "eslint resources/js --ext .js,.vue --ignore-path .gitignore --fix"
+        "lint": "eslint resources/js --fix"
     },
     "devDependencies": {
+        "@eslint/js": "10.0.1",
         "@inertiajs/vue3": "^2.0.0",
-        "@rushstack/eslint-patch": "^1.8.0",
+        "@stylistic/eslint-plugin": "6.1.0",
         "@tailwindcss/forms": "^0.5.3",
-        "@tailwindcss/vite": "^4.0.0",
+        "@tailwindcss/vite": "4.3.5",
         "@vitejs/plugin-vue": "^6.0.1",
-        "@vue/eslint-config-prettier": "^9.0.0",
-        "@vue/server-renderer": "3.4.38",
+        "@vue/eslint-config-prettier": "10.2.0",
+        "@vue/server-renderer": "3.5.47",
         "autoprefixer": "^10.4.21",
         "axios": "^1.11.0",
         "concurrently": "^9.0.1",
-        "eslint": "^8.57.0",
-        "eslint-plugin-vue": "^9.23.0",
+        "eslint": "10.16.0",
+        "eslint-plugin-vue": "10.13.0",
         "laravel-vite-plugin": "^2.0.0",
         "postcss": "^8.5.6",
         "prettier": "^3.3.0",
@@ -27,7 +28,8 @@
         "prettier-plugin-tailwindcss": "^0.6.5",
         "tailwindcss": "^3.4.17",
         "vite": "^7.0.4",
-        "vue": "3.4.38"
+        "vue": "3.5.47",
+        "vue-eslint-parser": "10.5.1"
     },
     "dependencies": {
         "chart.js": "^4.5.0",

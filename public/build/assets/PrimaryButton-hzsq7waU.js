@@ -1,0 +1,1 @@
+import{o,c as r,M as s}from"./app-kubd6nvo.js";const a=["type"],c={__name:"PrimaryButton",props:{type:{type:String,default:"submit"}},setup(t){return(e,n)=>(o(),r("button",{type:t.type,class:"ui-primary-button"},[s(e.$slots,"default")],8,a))}};export{c as _};

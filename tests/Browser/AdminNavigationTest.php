@@ -5,7 +5,7 @@ use App\Models\User;
 use Laravel\Dusk\Browser;
 use Spatie\Permission\Models\Permission;
 
-test('admin navigation adapts between desktop sidebar and mobile drawer', function () {
+test('admin navigation uses the visual module launcher on desktop and mobile', function () {
     $owner = User::factory()->create();
     $store = Store::create([
         'name' => 'Dusk Admin Store',
@@ -26,17 +26,27 @@ test('admin navigation adapts between desktop sidebar and mobile drawer', functi
         $browser->resize(1440, 900)
             ->loginAs($owner)
             ->visitRoute('dashboard')
-            ->waitFor('@admin-sidebar')
-            ->assertVisible('@admin-sidebar')
+            ->waitFor('@admin-mobile-trigger')
+            ->assertVisible('@admin-mobile-trigger')
+            ->click('@admin-mobile-trigger')
+            ->waitFor('@admin-mobile-drawer')
+            ->assertSee('¿Qué quieres gestionar?')
+            ->assertSee('Catálogo')
+            ->click('#admin-module-catalog')
             ->assertSee('Productos')
             ->assertSee('Categorias')
-            ->assertDontSee('Usuarios y roles')
+            ->assertDontSee('Usuarios y roles');
+
+        $browser->script("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+
+        $browser->waitUntilMissing('@admin-mobile-drawer')
             ->resize(390, 844)
             ->pause(250)
             ->assertVisible('@admin-mobile-trigger')
             ->click('@admin-mobile-trigger')
             ->waitFor('@admin-mobile-drawer')
             ->assertVisible('@admin-mobile-drawer')
+            ->click('#admin-module-sales')
             ->assertSee('Punto de venta')
             ->assertScript('document.documentElement.scrollWidth <= document.documentElement.clientWidth', true)
             ->script("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
@@ -54,8 +64,8 @@ test('admin navigation adapts between desktop sidebar and mobile drawer', functi
             ->visitRoute('admin.products.create')
             ->waitForText('Prepara tu producto para vender')
             ->assertSee('Revisa lo esencial')
-            ->assertSee('Informacion principal')
-            ->assertSee('Opciones del producto')
+            ->assertSee('Información principal')
+            ->assertSee('Datos esenciales')
             ->resize(390, 844)
             ->pause(250)
             ->assertScript('document.documentElement.scrollWidth <= document.documentElement.clientWidth', true);

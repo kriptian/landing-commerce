@@ -221,6 +221,10 @@ class HandleInertiaRequests extends Middleware
                     : 0,
             ],
             'paymentReminder' => $paymentReminder,
+            'ondi' => [
+                'enabled' => (bool) (config('ai.enabled') && filled(config('ai.gemini.api_key'))),
+                'name' => 'Ondi',
+            ],
         ]);
     }
 

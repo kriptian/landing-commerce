@@ -46,6 +46,7 @@ const form = useForm({
     popup_active: props.store.popup_active ?? false,
     popup_image: null,
     popup_image_path: props.store.popup_image_path ?? null,
+    popup_show_button: props.store.popup_show_button ?? false,
     popup_button_text: props.store.popup_button_text ?? 'Ver más',
     popup_button_link: props.store.popup_button_link ?? '',
     popup_frequency: props.store.popup_frequency ?? 'session',
@@ -57,6 +58,16 @@ const showSuccessModal = ref(false);
 const showPreviewModal = ref(false);
 const previewMode = ref('mobile'); // 'mobile' | 'desktop'
 const showResetConfirm = ref(false);
+const activeSection = ref('design');
+const designStep = ref('layout');
+const sections = [
+    { id: 'design', label: 'Diseño', help: 'Apariencia de la tienda' },
+    { id: 'gallery', label: 'Galería', help: 'Contenido destacado' },
+    { id: 'delivery', label: 'Entregas', help: 'Costo de domicilio' },
+    { id: 'whatsapp', label: 'WhatsApp', help: 'Contacto rápido' },
+    { id: 'popup', label: 'Publicidad', help: 'Anuncio emergente' },
+    { id: 'privacy', label: 'Privacidad', help: 'Cookies y políticas' },
+];
 
 const submit = () => {
     form.transform((data) => ({
@@ -281,11 +292,17 @@ const previewStyles = computed(() => {
     <AuthenticatedLayout>
         <AdminPage>
             <PageHeader eyebrow="Tienda online" title="Personalizacion" description="Define la presentacion, promociones, entregas y mensajes que veran tus compradores." />
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900">
+                <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div class="p-4 text-gray-900 sm:p-6">
                         <form @submit.prevent="submit">
+                            <nav class="sticky top-0 z-20 -mx-4 -mt-4 mb-5 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:-mt-6 sm:px-6" aria-label="Secciones de personalización">
+                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                                    <button v-for="section in sections" :key="section.id" type="button" class="rounded-xl border px-3 py-2.5 text-left transition" :class="activeSection === section.id ? 'border-cyan-600 bg-cyan-50 text-cyan-900 ring-1 ring-cyan-600' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'" @click="activeSection = section.id"><strong class="block text-sm">{{ section.label }}</strong><span class="hidden text-[11px] text-slate-500 sm:block">{{ section.help }}</span></button>
+                                </div>
+                            </nav>
+                            <div class="mb-5 rounded-2xl bg-slate-950 p-4 text-white"><p class="text-xs font-bold uppercase tracking-wider text-cyan-300">Paso actual</p><h2 class="mt-1 text-lg font-black">{{ sections.find(section => section.id === activeSection)?.label }}</h2><p class="mt-1 text-sm text-slate-300">Cambia solo lo que necesites. Las demás opciones permanecen guardadas.</p></div>
                             <!-- Configuración de Galería -->
-                            <div class="mb-8 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                            <div v-show="activeSection === 'gallery'" class="mb-6 p-4 border border-gray-200 rounded-lg bg-gray-50">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Galería Principal</h3>
                                 
                                 <div class="mb-4">
@@ -347,7 +364,7 @@ const previewStyles = computed(() => {
                             </div>
 
                             <!-- Configuración de Envíos -->
-                            <div class="mb-8 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                            <div v-show="activeSection === 'delivery'" class="mb-6 p-4 border border-gray-200 rounded-lg bg-gray-50">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Configuración de Domicilios</h3>
                                 
                                 <div class="mb-4">
@@ -387,7 +404,7 @@ const previewStyles = computed(() => {
                             </div>
 
                             <!-- Configuración de Políticas de Privacidad y Cookies -->
-                            <div class="mb-8 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                            <div v-show="activeSection === 'privacy'" class="mb-6 p-4 border border-gray-200 rounded-lg bg-gray-50">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Políticas de Privacidad y Cookies</h3>
                                 
                                 <div class="mb-4">
@@ -420,7 +437,7 @@ const previewStyles = computed(() => {
                             </div>
 
                             <!-- Configuración de Popup Publicitario -->
-                            <div class="mb-8 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                            <div v-show="activeSection === 'popup'" class="mb-6 p-4 border border-gray-200 rounded-lg bg-gray-50">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Publicidad (Popup)</h3>
                                 
                                 <label class="flex items-center cursor-pointer mb-4">
@@ -574,7 +591,7 @@ const previewStyles = computed(() => {
                             </div>
 
                             <!-- Configuración de Botón Flotante de WhatsApp -->
-                            <div class="mb-8 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                            <div v-show="activeSection === 'whatsapp'" class="mb-6 p-4 border border-gray-200 rounded-lg bg-gray-50">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Botón Flotante de WhatsApp</h3>
                                 
                                 <label class="flex items-center cursor-pointer mb-4">
@@ -605,7 +622,7 @@ const previewStyles = computed(() => {
                             </div>
 
                             <!-- Modo por defecto -->
-                            <div class="mb-8 p-4 border border-gray-200 rounded-lg bg-gray-50">
+                            <div v-show="activeSection === 'design'" class="mb-4 rounded-xl border border-gray-200 bg-gray-50 p-4">
                                 <label class="flex items-center cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -621,8 +638,14 @@ const previewStyles = computed(() => {
                                 </p>
                             </div>
 
+                            <div v-show="activeSection === 'design' && !form.catalog_use_default" class="mb-5 grid grid-cols-3 gap-2 rounded-xl bg-slate-100 p-1.5">
+                                <button type="button" class="rounded-lg px-2 py-2 text-xs font-bold transition sm:text-sm" :class="designStep === 'layout' ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-600'" @click="designStep = 'layout'">Productos</button>
+                                <button type="button" class="rounded-lg px-2 py-2 text-xs font-bold transition sm:text-sm" :class="designStep === 'header' ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-600'" @click="designStep = 'header'">Encabezado</button>
+                                <button type="button" class="rounded-lg px-2 py-2 text-xs font-bold transition sm:text-sm" :class="designStep === 'colors' ? 'bg-white text-cyan-800 shadow-sm' : 'text-slate-600'" @click="designStep = 'colors'">Colores</button>
+                            </div>
+
                             <!-- Plantillas de Productos -->
-                            <div v-if="!form.catalog_use_default" class="mb-8 border-t pt-6">
+                            <div v-show="activeSection === 'design' && !form.catalog_use_default && designStep === 'layout'" class="mb-6">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Plantilla de Lista de Productos</h3>
                                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <button
@@ -687,7 +710,7 @@ const previewStyles = computed(() => {
                             </div>
 
                             <!-- Estilos de Header -->
-                            <div v-if="!form.catalog_use_default" class="mb-8 border-t pt-6">
+                            <div v-show="activeSection === 'design' && !form.catalog_use_default && designStep === 'header'" class="mb-6">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Estilo de Header</h3>
                                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                     <button
@@ -746,63 +769,22 @@ const previewStyles = computed(() => {
                             </div>
 
                             <!-- Colores Granulares -->
-                            <div v-if="!form.catalog_use_default" class="mb-8 border-t pt-6">
+                            <div v-show="activeSection === 'design' && !form.catalog_use_default && designStep === 'colors'" class="mb-6">
                                 <h3 class="text-lg font-semibold text-gray-800 mb-4">Editar Colores</h3>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <template v-for="colorGroup in (granularColors || [])" :key="colorGroup.group">
-                                        <!-- Fondo -->
-                                        <div class="space-y-2">
-                                            <label class="block text-sm font-medium text-gray-700 mb-1">
-                                                {{ colorGroup.bgLabel }}
-                                            </label>
-                                            <div class="flex items-center gap-3">
-                                                <input
-                                                    type="color"
-                                                    v-model="form[colorGroup.bg]"
-                                                    class="h-12 w-16 rounded border-2 border-gray-300 cursor-pointer shadow-sm"
-                                                />
-                                                <input
-                                                    type="text"
-                                                    v-model="form[colorGroup.bg]"
-                                                    class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
-                                                    placeholder="#FFFFFF"
-                                                />
-                                            </div>
-                                            <!-- Preview -->
-                                            <div class="p-3 rounded border border-gray-200" :style="{ backgroundColor: form[colorGroup.bg] }">
-                                                <div class="text-xs text-gray-500">Vista previa</div>
-                                            </div>
+                                <div class="grid gap-3 md:grid-cols-2">
+                                    <div v-for="colorGroup in granularColors" :key="colorGroup.group" class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                        <h4 class="text-sm font-black text-slate-800">{{ colorGroup.group }}</h4>
+                                        <div class="mt-3 grid grid-cols-2 gap-3">
+                                            <label class="text-xs font-bold text-slate-600">Fondo<div class="mt-1 flex items-center gap-2"><input v-model="form[colorGroup.bg]" type="color" class="h-10 w-11 cursor-pointer rounded-lg border border-slate-300 p-1"><input v-model="form[colorGroup.bg]" type="text" aria-label="Código del color de fondo" class="min-w-0 flex-1 rounded-lg border-slate-300 px-2 text-xs" placeholder="#FFFFFF"></div></label>
+                                            <label class="text-xs font-bold text-slate-600">Texto<div class="mt-1 flex items-center gap-2"><input v-model="form[colorGroup.text]" type="color" class="h-10 w-11 cursor-pointer rounded-lg border border-slate-300 p-1"><input v-model="form[colorGroup.text]" type="text" aria-label="Código del color de texto" class="min-w-0 flex-1 rounded-lg border-slate-300 px-2 text-xs" placeholder="#000000"></div></label>
                                         </div>
-                                        
-                                        <!-- Texto -->
-                                        <div class="space-y-2">
-                                            <label class="block text-sm font-medium text-gray-700 mb-1">
-                                                {{ colorGroup.textLabel }}
-                                            </label>
-                                            <div class="flex items-center gap-3">
-                                                <input
-                                                    type="color"
-                                                    v-model="form[colorGroup.text]"
-                                                    class="h-12 w-16 rounded border-2 border-gray-300 cursor-pointer shadow-sm"
-                                                />
-                                                <input
-                                                    type="text"
-                                                    v-model="form[colorGroup.text]"
-                                                    class="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 text-sm"
-                                                    placeholder="#000000"
-                                                />
-                                            </div>
-                                            <!-- Preview con fondo y texto -->
-                                            <div class="p-3 rounded border border-gray-200" :style="getColorPreviewStyle(form[colorGroup.bg], form[colorGroup.text])">
-                                                <div class="text-xs font-medium">Texto</div>
-                                            </div>
-                                        </div>
-                                    </template>
+                                        <div class="mt-3 rounded-lg border border-slate-200 p-2 text-center text-xs font-bold" :style="getColorPreviewStyle(form[colorGroup.bg], form[colorGroup.text])">Así se verá</div>
+                                    </div>
                                 </div>
                             </div>
 
                             <!-- Botones de acción -->
-                            <div class="mt-8 flex flex-wrap items-center justify-center sm:justify-end gap-3 sm:gap-4 border-t pt-6 pb-6 sm:pb-8">
+                            <div class="sticky bottom-2 z-20 mt-5 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur">
                                 <button
                                     type="button"
                                     @click="showResetConfirm = true"
@@ -822,7 +804,7 @@ const previewStyles = computed(() => {
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/>
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                                     </svg>
-                                    Vista Previa
+                                    Vista previa
                                 </button>
                                 <button
                                     type="submit"

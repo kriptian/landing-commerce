@@ -8,14 +8,17 @@ use App\Http\Controllers\Admin\DeploymentController;
 use App\Http\Controllers\Admin\InventoryController;
 // Controladores Públicos
 use App\Http\Controllers\Admin\OrderController;
+use App\Http\Controllers\Admin\OndiHelpController;
 use App\Http\Controllers\Admin\PdfCatalogBuilderController;
 // Controladores de Autenticación y Perfil
 use App\Http\Controllers\Admin\PhysicalSaleController;
 use App\Http\Controllers\Admin\ProductAiController;
+use App\Http\Controllers\Admin\ProductImportController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 // ===== AQUÍ ESTÁN LOS CAMBIOS =====
 // Controladores del Panel de Admin
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\ReportAiController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\CartController;
@@ -74,6 +77,13 @@ Route::get('/tiendas', function () {
 })->name('home');
 
 // (Rutas públicas sin "/tienda") se definen más abajo para no interferir con rutas /admin
+
+Route::middleware(['auth', 'restrict.physical-sales', 'allow.physical-sales.without-verification', 'plan:emprendedor,negociante,creador_pdf'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::post('ondi/help', [OndiHelpController::class, 'store'])->middleware('throttle:ondi-help')->name('ondi.help');
+    });
 
 // El rol de caja puede operar el POS sin verificar correo, pero no accede al resto del panel.
 Route::middleware(['auth', 'restrict.physical-sales', 'allow.physical-sales.without-verification', 'plan:emprendedor,negociante'])
@@ -169,6 +179,10 @@ Route::middleware(['auth', 'restrict.physical-sales', 'verified'])->group(functi
             Route::post('categories/{parentCategory}/subcategories', [CategoryController::class, 'storeSubcategory'])->name('categories.storeSubcategory');
             Route::get('categories/{category}/children', [CategoryController::class, 'children'])->name('categories.children');
             Route::post('products/ai-draft', [ProductAiController::class, 'store'])->middleware('throttle:product-ai')->name('products.ai-draft');
+            Route::get('products/import', [ProductImportController::class, 'index'])->name('products.import.index');
+            Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
+            Route::post('products/import/preview', [ProductImportController::class, 'preview'])->name('products.import.preview');
+            Route::post('products/import', [ProductImportController::class, 'store'])->name('products.import.store');
             Route::resource('products', AdminProductController::class);
             Route::put('products-store/promo', [AdminProductController::class, 'updateStorePromo'])->name('products.store_promo');
         });
@@ -190,6 +204,7 @@ Route::middleware(['auth', 'restrict.physical-sales', 'verified'])->group(functi
             Route::resource('orders', OrderController::class)->only(['index', 'show', 'update']);
             Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
             Route::get('reports/export', [ReportController::class, 'export'])->name('reports.export');
+            Route::post('reports/ai-insight', [ReportAiController::class, 'store'])->middleware('throttle:report-ai')->name('reports.ai-insight');
 
             Route::get('inventory', [InventoryController::class, 'index'])->name('inventory.index');
             Route::get('inventory/search', [InventoryController::class, 'search'])->name('inventory.search'); // AJAX
